@@ -19,44 +19,51 @@
 아래 규칙을 **반드시** 따릅니다.
 
 ### 공통
-- `ResourceName`은 PascalCase. URL은 소문자 복수형(`/api/posts`).
+- `ResourceName`은 PascalCase. `{resource}`는 소문자형 (예: `Post` → `post`). URL은 소문자 복수형(`/api/posts`).
 - 인자로 받은 필드 외에 `id:Long`, `createdAt:LocalDateTime`, `updatedAt:LocalDateTime`을 Entity에 자동 추가.
 
 ---
 
 ### 백엔드 (6개 파일)
 
-**1. `backend/src/main/java/com/starterkit/entity/{ResourceName}.java`**
-- `@Entity`, `@Table(name = "{resource_name}s")`
+**1. `backend/src/main/java/com/starterkit/domain/{resource}/entity/{ResourceName}.java`**
+- 패키지: `com.starterkit.domain.{resource}.entity`
+- `@Entity`, `@Table(name = "{resource}s")`
 - Lombok: `@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder`
 - `@Id @GeneratedValue(strategy = GenerationType.IDENTITY)` — `id` 필드
 - `@PrePersist` / `@PreUpdate`로 `createdAt` / `updatedAt` 자동 관리
-- `User.java` 패턴을 참고해 작성
+- `domain/user/entity/User.java` 패턴 참고
 
-**2. `backend/src/main/java/com/starterkit/repository/{ResourceName}Repository.java`**
+**2. `backend/src/main/java/com/starterkit/domain/{resource}/repository/{ResourceName}Repository.java`**
+- 패키지: `com.starterkit.domain.{resource}.repository`
 - `JpaRepository<{ResourceName}, Long>` 확장
-- `UserRepository.java` 패턴 참고
+- `domain/user/repository/UserRepository.java` 패턴 참고
 
-**3. `backend/src/main/java/com/starterkit/dto/request/{ResourceName}Request.java`**
+**3. `backend/src/main/java/com/starterkit/domain/{resource}/dto/request/{ResourceName}Request.java`**
+- 패키지: `com.starterkit.domain.{resource}.dto.request`
 - Java `record` 사용 (인자로 받은 필드만 포함, `id`/`createdAt`/`updatedAt` 제외)
 
-**4. `backend/src/main/java/com/starterkit/dto/response/{ResourceName}Response.java`**
+**4. `backend/src/main/java/com/starterkit/domain/{resource}/dto/response/{ResourceName}Response.java`**
+- 패키지: `com.starterkit.domain.{resource}.dto.response`
 - Java `record` 사용
 - `public static {ResourceName}Response from({ResourceName} entity)` 정적 팩토리 메서드 포함
-- `UserResponse.java` 패턴 참고
+- `domain/user/dto/response/UserResponse.java` 패턴 참고
 
-**5. `backend/src/main/java/com/starterkit/service/{ResourceName}Service.java`**
+**5. `backend/src/main/java/com/starterkit/domain/{resource}/service/{ResourceName}Service.java`**
+- 패키지: `com.starterkit.domain.{resource}.service`
 - `@Service @RequiredArgsConstructor @Transactional(readOnly = true)`
 - `findAll()`, `findById(Long id)`, `create({ResourceName}Request request)`, `update(Long id, {ResourceName}Request request)`, `delete(Long id)` 메서드 구현
-- `ResourceNotFoundException` 사용 (`UserService.java` 패턴 참고)
+- `ResourceNotFoundException` import: `com.starterkit.global.exception.ResourceNotFoundException`
 - `create` / `update` / `delete`에는 `@Transactional` 별도 추가
+- `domain/user/service/UserService.java` 패턴 참고
 
-**6. `backend/src/main/java/com/starterkit/controller/{ResourceName}Controller.java`**
+**6. `backend/src/main/java/com/starterkit/domain/{resource}/controller/{ResourceName}Controller.java`**
+- 패키지: `com.starterkit.domain.{resource}.controller`
 - `@RestController @RequestMapping("/api/{resources}") @RequiredArgsConstructor`
 - Swagger: `@Tag(name = "{ResourceName}") @SecurityRequirement(name = "bearerAuth")`
 - `@Operation(summary = "...")` 한글로 작성
 - CRUD 엔드포인트: `GET /`, `GET /{id}`, `POST /`, `PUT /{id}`, `DELETE /{id}`
-- `UserController.java` 패턴 참고
+- `domain/user/controller/UserController.java` 패턴 참고
 
 ---
 
@@ -85,12 +92,12 @@
 생성 완료 ({ResourceName})
 ──────────────────────────────
 백엔드
-  entity/          {ResourceName}.java
-  repository/      {ResourceName}Repository.java
-  dto/request/     {ResourceName}Request.java
-  dto/response/    {ResourceName}Response.java
-  service/         {ResourceName}Service.java
-  controller/      {ResourceName}Controller.java
+  domain/{resource}/entity/        {ResourceName}.java
+  domain/{resource}/repository/    {ResourceName}Repository.java
+  domain/{resource}/dto/request/   {ResourceName}Request.java
+  domain/{resource}/dto/response/  {ResourceName}Response.java
+  domain/{resource}/service/       {ResourceName}Service.java
+  domain/{resource}/controller/    {ResourceName}Controller.java
 
 프론트엔드
   types/           {resource}.ts

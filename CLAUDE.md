@@ -6,35 +6,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 JWT 인증이 구현된 풀스택 스타터킷 모노레포. Spring Boot 백엔드와 React 프론트엔드로 구성.
 
-## 기술스택
-
-### 프론트엔드
-| 분류 | 라이브러리 | 버전 |
-|------|-----------|------|
-| 런타임 | React | 19.1.0 |
-| 언어 | TypeScript | 5.8.3 |
-| 빌드 | Vite | 6.3.3 |
-| 스타일 | TailwindCSS | 4.1.4 |
-| 라우팅 | React Router DOM | 7.5.3 |
-| 클라이언트 상태 | Zustand | 5.0.3 |
-| 서버 상태 | TanStack React Query | 5.74.4 |
-| HTTP | Axios | 1.8.4 |
-| 폼 | React Hook Form | 7.54.2 |
-| UI 기본 컴포넌트 | Radix UI | label 2.1.8 / slot 1.2.4 |
-| 아이콘 | Lucide React | 0.511.0 |
-
-### 백엔드
-| 분류 | 라이브러리 | 버전 |
-|------|-----------|------|
-| 프레임워크 | Spring Boot | 3.4.4 |
-| 언어 | Java | 21 |
-| 보안 | Spring Security | (Spring Boot 관리) |
-| ORM | Spring Data JPA | (Spring Boot 관리) |
-| 데이터베이스 | MySQL | (최신) |
-| JWT | JJWT | 0.12.6 |
-| API 문서 | SpringDoc OpenAPI (Swagger) | 2.8.6 |
-| 유틸 | Lombok | (컴파일 타임) |
-
 ## 개발 명령어
 
 ### 프론트엔드 (`frontend/` 디렉토리)
@@ -43,56 +14,92 @@ JWT 인증이 구현된 풀스택 스타터킷 모노레포. Spring Boot 백엔�
 npm run dev       # Vite 개발 서버 (포트 5173)
 npm run build     # TypeScript 타입 체크 + Vite 빌드
 npm run lint      # ESLint 검사
-npm run preview   # 빌드 결과물 미리보기
 ```
 
-### 백엔드 (`backend/` 디렉토리)
+### 백엔드 (루트 또는 `backend/` 디렉토리)
 
 ```bash
-./gradlew bootRun          # Spring Boot 개발 서버 (포트 8080)
-./gradlew test             # JUnit 5 테스트 실행
-./gradlew test --tests "com.starterkit.SomeTest"  # 단일 테스트 실행
-./gradlew build            # JAR 빌드
+./gradlew.bat bootRun                                        # Spring Boot 개발 서버 (포트 8080), Windows
+./gradlew.bat test                                           # 전체 테스트
+./gradlew.bat test --tests "com.starterkit.SomeTest"         # 단일 테스트
+./gradlew.bat clean build                                    # 클린 빌드 (패키지 이동 후 반드시 실행)
 ```
 
-### 동시 실행
+백엔드를 먼저 실행한 뒤 프론트엔드를 실행. Vite의 `/api` 프록시가 `localhost:8080`으로 요청을 전달하므로 CORS 설정 없이 개발 가능.
 
-백엔드를 먼저 실행한 뒤 프론트엔드를 실행. Vite의 `/api` 프록시가 `localhost:8080`으로 요청을 전달하므로 CORS 없이 개발 가능.
+### 환경 변수
 
-## 아키텍처
+백엔드는 `application-dev.yml` 기준으로 동작하며 기본값이 설정되어 있음:
+- DB: `localhost:3306/starterkit_dev` (username: `root`, password: `1234`)
+- JWT secret, CORS origins: `application.yml`의 `${ENV_VAR:default}` 패턴으로 오버라이드 가능
 
-### 인증 흐름 (전체 스택)
+## 백엔드 아키텍처
+
+### 패키지 구조
+
+도메인별 패키지 구조를 사용. 새 도메인 추가 시 이 패턴을 따라야 함:
+
+```
+com.starterkit
+├── domain/
+│   ├── {domain}/
+│   │   ├── controller/
+│   │   ├── service/
+│   │   ├── repository/
+│   │   ├── entity/
+│   │   ├── dto/
+│   │   │   ├── request/
+│   │   │   └── response/
+│   │   └── exception/          ← 도메인 전용 비즈니스 예외
+└── global/
+    ├── config/                 ← SecurityConfig, OpenApiConfig
+    ├── security/               ← JwtTokenProvider, JwtAuthenticationFilter
+    └── exception/
+        ├── handler/            ← GlobalExceptionHandler (@RestControllerAdvice)
+        ├── ResourceNotFoundException.java  ← 범용 404 예외
+        └── dto/ErrorResponse.java
+```
+
+새 도메인의 예외는 `domain/{domain}/exception/`에 위치. `GlobalExceptionHandler`에 `@ExceptionHandler` 메서드만 추가하면 처리됨.
+
+### 인증 흐름
 
 이중 토큰 방식: **액세스 토큰(15분)** + **리프레시 토큰(7일, HTTP-only 쿠키)**.
 
-1. 로그인/회원가입 → 백엔드가 액세스 토큰(응답 body)과 리프레시 토큰(HTTP-only 쿠키) 발급
-2. 프론트엔드 Axios 인터셉터가 모든 요청에 `Authorization: Bearer <token>` 헤더 자동 추가
-3. 401 응답 시 `/api/auth/refresh`로 새 액세스 토큰 발급 (요청 큐잉 방식으로 중복 요청 방지)
-4. 리프레시 실패 시 Zustand store 초기화 후 `/login`으로 리다이렉트
+- 로그인/회원가입 → 액세스 토큰(응답 body) + 리프레시 토큰(HTTP-only 쿠키, path: `/api/auth/refresh`) 발급
+- `JwtAuthenticationFilter`: 모든 요청에서 Bearer 토큰 검증 후 `SecurityContext` 설정
+- `AuthService`가 `UserDetailsService`를 구현 — Spring Security가 이 Bean을 자동으로 사용
+- 공개 엔드포인트: `/api/auth/**`, `/swagger-ui/**`, `/v3/api-docs/**`
 
-### 프론트엔드 상태 관리
+### 크로스 도메인 의존성
 
-- **인증 상태**: Zustand (`src/store/authStore.ts`) — 액세스 토큰은 메모리에만, 사용자 객체만 localStorage에 영속화 (XSS 방지)
-- **서버 상태**: TanStack React Query
-- **라우팅**: React Router v7 — `ProtectedRoute`(인증 필요)와 `PublicOnlyRoute`(비인증 전용) 래퍼로 접근 제어
+`AuthService`(auth 도메인)가 `UserRepository`(user 도메인)를 직접 참조함. 의도된 설계이며 현재 규모에서는 허용 범위.
 
-### 프론트엔드 구조 핵심
+## 프론트엔드 아키텍처
 
-- `src/lib/api.ts`: 401 자동 갱신 로직이 포함된 Axios 인스턴스 (API 호출은 반드시 이 인스턴스 사용)
-- `src/hooks/`: React Query mutation 래퍼 (`useAuth` 등)
-- `src/components/ui/`: Radix UI 기반 기본 컴포넌트 (Button, Card, Input, Label)
+### 인증 상태 관리
+
+- **`src/store/authStore.ts`**: Zustand store. 액세스 토큰은 메모리에만 유지(localStorage 제외), `user` 객체만 `auth-storage` 키로 localStorage에 영속화.
+- **`src/lib/api.ts`**: 모든 API 호출에 사용하는 Axios 인스턴스. 401 응답 시 `/auth/refresh`로 자동 갱신하며, 갱신 중 들어온 요청은 큐잉하여 중복 refresh 방지. 갱신 실패 시 store 초기화 후 `/login` 리다이렉트.
+- **`src/hooks/useAuth.ts`**: login/register/logout React Query mutation 래퍼. 성공 시 `setAccessToken` 호출.
+- **`src/hooks/useUser.ts`**: `useCurrentUser()` — `/users/me` 쿼리 래퍼.
+
+API 호출은 반드시 `src/lib/api.ts`의 인스턴스를 사용해야 인터셉터가 동작함.
+
+### 라우팅 및 레이아웃
+
+- **`App.tsx`**: `ProtectedRoute`(인증 필요), `PublicOnlyRoute`(비인증 전용) 래퍼로 접근 제어
+- 인증된 사용자의 페이지는 `Layout` 내부에서 `<Outlet />`으로 렌더링 (사이드바 + 헤더 포함)
 - 경로 별칭 `@/`는 `src/`를 가리킴
 
-### 백엔드 구조
+### UI 컴포넌트
 
-레이어드 아키텍처: `controller` → `service` → `repository`
+`src/components/ui/`에 Radix UI 기반 기본 컴포넌트(Button, Card, Input, Label 등) 및 공통 레이아웃 컴포넌트(FormField, PageHeader, DataCard, EmptyState, LoadingSpinner) 위치.
 
-- `security/JwtTokenProvider`: 토큰 생성/검증
-- `security/JwtAuthenticationFilter`: 요청마다 토큰 검증하여 SecurityContext 설정
-- `config/SecurityConfig`: CORS(localhost:5173), 공개/보호 엔드포인트 설정
-- `exception/GlobalExceptionHandler`: 전역 예외 처리 (`@RestControllerAdvice`)
-- Swagger UI: `http://localhost:8080/swagger-ui.html`
+## 기술 스택
 
-### 데이터베이스
+### 프론트엔드
+React 19 / TypeScript / Vite / TailwindCSS 4 / React Router v7 / Zustand / TanStack Query / Axios / React Hook Form / Radix UI
 
-MySQL + Spring Data JPA. 개발 환경에서는 Hibernate `ddl-auto`로 스키마 자동 관리. `application-dev.yml`과 `application-prod.yml`로 환경 분리.
+### 백엔드
+Spring Boot 3.4 / Java 21 / Spring Security / Spring Data JPA / MySQL / JJWT 0.12 / SpringDoc OpenAPI (Swagger UI: `http://localhost:8080/swagger-ui.html`) / Lombok
